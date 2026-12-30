@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>resonat</title>
+<meta name="theme-color" content="#b3b3af">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 0h32v32H0z'/%3E%3C/svg%3E">
+<style>
+html, body { height: 100%; margin: 0; overflow: hidden; background: #b3b3af; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="resonat"></canvas>
+<script>
+// Letters: [width, height, outline], from Archivo (OFL)
+const GLYPHS = {"r":[268,540,"M0 540V12H139L148 82H152Q159 58 170 40Q181 21 196 10Q212 0 232 0Q240 0 250 2Q259 3 268 7V178H215Q195 178 184 186Q173 195 168 212Q164 228 163 252Q162 275 162 305V540Z"],"e":[388,552,"M191 552Q125 552 82 524Q40 497 20 436Q0 376 0 276Q0 174 23 114Q46 53 90 26Q134 0 197 0Q266 0 308 24Q350 49 369 109Q388 169 388 276V302H167Q167 347 169 375Q171 403 177 416Q183 430 195 430Q205 430 211 426Q217 421 220 411Q222 401 223 386Q224 370 224 348H386Q386 402 374 440Q363 479 340 504Q316 528 279 540Q242 552 191 552ZM167 224H221Q221 194 220 174Q220 154 218 142Q215 131 210 126Q204 122 194 122Q182 122 176 132Q171 141 169 163Q167 185 167 224Z"],"s":[359,552,"M174 552Q121 552 87 540Q53 529 34 508Q15 488 8 460Q0 432 0 399Q0 395 0 386Q1 377 2 368H143Q142 378 142 383Q142 388 142 394Q142 405 144 414Q147 423 154 428Q161 433 174 433Q183 433 189 430Q195 426 198 418Q201 410 201 399Q201 377 187 364Q173 352 150 344Q128 335 103 325Q84 317 66 306Q48 294 34 276Q19 258 10 231Q2 204 2 165Q2 120 16 89Q30 58 54 38Q79 18 111 9Q143 0 178 0Q214 0 244 8Q275 17 298 34Q320 51 332 76Q344 101 344 134Q344 142 344 152Q343 162 342 170H201V153Q201 141 198 134Q196 126 190 122Q184 119 174 119Q168 119 164 120Q159 122 156 126Q153 130 151 136Q149 141 149 149Q149 166 162 177Q176 188 198 196Q220 203 245 213Q265 221 286 232Q306 243 322 260Q339 277 349 302Q359 328 359 364Q359 414 346 450Q332 485 308 508Q283 531 249 542Q215 552 174 552Z"],"o":[393,552,"M196 552Q129 552 86 522Q42 493 21 432Q0 371 0 276Q0 181 21 120Q42 59 86 30Q129 0 196 0Q263 0 306 30Q350 59 372 120Q393 181 393 276Q393 371 372 432Q350 493 306 522Q263 552 196 552ZM196 419Q208 419 214 412Q221 406 224 388Q226 369 226 335V218Q226 183 224 165Q221 147 214 140Q208 133 196 133Q185 133 178 140Q172 147 170 165Q167 183 167 218V335Q167 369 170 388Q172 406 178 412Q185 419 196 419Z"],"n":[374,540,"M0 540V12H143L152 71H156Q167 47 182 31Q196 15 216 8Q237 0 265 0Q308 0 332 17Q355 34 364 64Q374 95 374 138V540H212V190Q212 182 211 176Q210 169 207 164Q204 160 200 158Q196 155 190 155Q177 155 171 166Q165 178 164 196Q162 215 162 238V540Z"],"a":[423,552,"M122 552Q92 552 70 542Q47 533 32 514Q16 496 8 468Q0 440 0 404Q0 361 14 326Q27 292 54 268Q82 244 123 232Q164 219 219 219V172Q219 159 217 150Q215 142 210 138Q205 133 195 133Q185 133 179 138Q173 142 170 150Q168 158 168 168V178H18Q17 174 17 170Q17 167 17 163Q17 112 38 76Q59 39 100 20Q142 0 203 0Q248 0 289 13Q330 26 356 61Q381 96 381 161V389Q381 402 388 410Q394 419 410 419H423V532Q403 542 379 547Q355 552 331 552Q305 552 285 544Q265 537 252 524Q240 511 236 492H232Q223 508 209 522Q195 535 174 544Q153 552 122 552ZM192 419Q201 419 206 414Q212 409 214 401Q217 393 218 382Q219 372 219 361V310Q194 310 183 318Q172 327 170 342Q167 356 167 374Q167 387 170 398Q172 408 178 414Q183 419 192 419Z"],"t":[263,700,"M157 700Q122 700 96 688Q71 676 58 650Q44 623 44 582V294H0V160H49L77 0H206V160H263V294H206V526Q206 545 210 554Q215 563 231 563H263V684Q243 689 224 693Q206 697 190 698Q173 700 157 700Z"]};
+const SLABS = 18;        // the wall is cut into this many courses
+const DECAY = 2.6;       // seconds for a strike to fall to a third
+const SILENCE = 14;      // seconds between strikes
+const HEAL = 25;         // seconds for a displaced slab to creep most of the way back
+
+const view = document.getElementById("c"), ctx = view.getContext("2d");
+const wall = document.createElement("canvas"), wtx = wall.getContext("2d");
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const shift = new Float32Array(SLABS);
+let W, H, dpr, clock = 0, pointer = null, shown = "";
+
+function setup() {
+  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+  view.width = wall.width = W * dpr; view.height = wall.height = H * dpr;
+  wtx.fillStyle = "#000";
+  const rows = W > H * .9 ? ["resonat"] : ["res", "on", "at"], gap = Math.max(3, Math.min(W, H) * .009);
+  const h = (H - gap * (rows.length + 1)) / rows.length;
+  rows.forEach((row, r) => {             // every letter is forced to the full height and the row to the full width
+    const total = [...row].reduce((t, ch) => t + GLYPHS[ch][0], 0), s = (W - gap * (row.length + 1)) / total;
+    let x = gap;
+    for (const ch of row) {
+      const [gw, gh, d] = GLYPHS[ch];
+      wtx.setTransform(dpr * s, 0, 0, dpr * h / gh, dpr * x, dpr * (gap + r * (h + gap)));
+      wtx.fill(new Path2D(d));
+      x += gw * s + gap;
+    }
+  });
+  shown = "";
+}
+
+function draw() {
+  const t = clock % SILENCE, ring = still.matches ? 0 : W * .085 * Math.exp(-t / DECAY) * Math.cos(t * 7);
+  const at = Array.from(shift, (s, i) => Math.round((s + ring * Math.sin((i + .5) / SLABS * Math.PI * 3)) * dpr));
+  if (at.join() === shown) return;       // silence costs nothing
+  shown = at.join();
+  ctx.clearRect(0, 0, view.width, view.height);
+  for (let i = 0; i < SLABS; i++) {
+    const y = Math.round(i * view.height / SLABS), h = Math.round((i + 1) * view.height / SLABS) - y;
+    ctx.drawImage(wall, 0, y, view.width, h, at[i], y, view.width, h);
+  }
+}
+
+let last = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  clock += dt;
+  for (let i = 0; i < SLABS; i++) shift[i] *= Math.exp(-dt / HEAL * 2);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// The pointer drags the slab it rests on. It stays where it is left.
+addEventListener("pointermove", e => {
+  if (pointer !== null) {
+    const i = Math.min(SLABS - 1, Math.max(0, Math.floor(e.clientY / H * SLABS))), limit = W * .45;
+    shift[i] = Math.max(-limit, Math.min(limit, shift[i] + (e.clientX - pointer) * .6));
+  }
+  pointer = e.clientX;
+});
+addEventListener("pointerdown", e => { pointer = e.clientX; });
+const lift = e => { if (e.pointerType !== "mouse") pointer = null; };
+addEventListener("pointerup", lift); addEventListener("pointercancel", lift);
+document.documentElement.addEventListener("pointerleave", () => pointer = null);
+addEventListener("resize", setup);
+setup();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
